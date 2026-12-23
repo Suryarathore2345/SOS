@@ -125,7 +125,7 @@ export function TripManagePage() {
         ))}
       </div>
       <div className="mt-4">
-        {tab === 'members' && <MembersPanel tripId={trip.id} />}
+        {tab === 'members' && <MembersPanel tripId={trip.id} canEdit={isOrganizer} />}
         {tab === 'categories' && <CategoriesPanel tripId={trip.id} />}
         {tab === 'invites' && isOrganizer && <InvitesPanel tripId={trip.id} />}
       </div>

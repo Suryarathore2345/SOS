@@ -28,7 +28,7 @@ function MemberForm({ tripId, member, onDone }: { tripId: string; member?: TripM
   );
 }
 
-export function MembersPanel({ tripId }: { tripId: string }) {
+export function MembersPanel({ tripId, canEdit = true }: { tripId: string; canEdit?: boolean }) {
   const [members, setMembers] = useState<TripMember[] | undefined>(undefined);
   const [editing, setEditing] = useState<TripMember | 'new' | null>(null);
   const [error, setError] = useState('');
@@ -50,14 +50,14 @@ export function MembersPanel({ tripId }: { tripId: string }) {
         <p className="truncate font-medium">{m.full_name}</p>
         <p className="truncate text-sm text-ink-muted">{[ROLE_LABEL[m.role], m.email, m.phone].filter(Boolean).join(' \u00b7 ')}</p>
       </div>
-      <button type="button" className={btnGhost} onClick={() => setEditing(m)}>Edit</button>
-      <button type="button" className={btnGhost} onClick={() => act(m)}>{m.status === 'active' ? 'Archive' : 'Restore'}</button>
+      {canEdit && <button type="button" className={btnGhost} onClick={() => setEditing(m)}>Edit</button>}
+      {canEdit && <button type="button" className={btnGhost} onClick={() => act(m)}>{m.status === 'active' ? 'Archive' : 'Restore'}</button>}
     </li>
   );
   return (
     <div className="space-y-3">
-      {editing ? <MemberForm key={editing === 'new' ? 'new' : editing.id} tripId={tripId} member={editing === 'new' ? undefined : editing} onDone={() => { setEditing(null); refresh(); }} />
-        : <button type="button" className={btnPrimary} onClick={() => setEditing('new')}>Add member</button>}
+      {canEdit && (editing ? <MemberForm key={editing === 'new' ? 'new' : editing.id} tripId={tripId} member={editing === 'new' ? undefined : editing} onDone={() => { setEditing(null); refresh(); }} />
+        : <button type="button" className={btnPrimary} onClick={() => setEditing('new')}>Add member</button>)}
       {error && <p role="alert" className="text-sm text-negative">{error}</p>}
       <ul className="space-y-3">{sorted.filter((m) => m.status === 'active').map((m) => <Row key={m.id} m={m} />)}</ul>
       {sorted.some((m) => m.status === 'archived') && (<>
