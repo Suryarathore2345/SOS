@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { fetchMyTrips, type Trip } from './repo';
 import { useAuth } from './auth';
+import { fetchWithCache } from './offlineCache';
 
 const KEY = 'sos.current_trip';
 interface Value { trips: Trip[] | undefined; trip: Trip | null | undefined; setCurrentTripId: (id: string) => void; refresh: () => void }
@@ -13,7 +14,7 @@ export function CurrentTripProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     if (!user) { setTrips([]); return; }
-    const data = await fetchMyTrips();
+    const data = await fetchWithCache(`trips.${user.id}`, fetchMyTrips);
     setTrips(data);
   }, [user?.id]);
 

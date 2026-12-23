@@ -4,6 +4,7 @@ import {
   fetchMembers, fetchExpenses, fetchExpensePayers, fetchExpenseSplits,
   fetchContributions, fetchPayouts, fetchAuditLogs, fetchCategories,
 } from './repo';
+import { fetchWithCache } from './offlineCache';
 import type { Member, Expense, Contribution, Payout, AuditLog, Category } from './db';
 
 interface LedgerData {
@@ -23,19 +24,20 @@ export function useLedgerData(tripId?: string): LedgerData | undefined | null {
     if (!tripId) { setData(null); return; }
 
     const [rawMembers, rawExpenses, rawContributions, rawPayouts, rawAudit, categories] = await Promise.all([
-      fetchMembers(tripId),
-      fetchExpenses(tripId),
-      fetchContributions(tripId),
-      fetchPayouts(tripId),
-      fetchAuditLogs(tripId),
-      fetchCategories(tripId),
+      fetchWithCache(`members.${tripId}`, () => fetchMembers(tripId)),
+      fetchWithCache(`expenses.${tripId}`, () => fetchExpenses(tripId)),
+      fetchWithCache(`contributions.${tripId}`, () => fetchContributions(tripId)),
+      fetchWithCache(`payouts.${tripId}`, () => fetchPayouts(tripId)),
+      fetchWithCache(`audit.${tripId}`, () => fetchAuditLogs(tripId)),
+      fetchWithCache(`categories.${tripId}`, () => fetchCategories(tripId)),
     ]);
 
     const expenseIds = rawExpenses.map(e => e.id);
-    const [payers, splits] = await Promise.all([
+    const cacheKey = `payers_splits.${tripId}`;
+    const [payers, splits] = await fetchWithCache(cacheKey, () => Promise.all([
       fetchExpensePayers(expenseIds),
       fetchExpenseSplits(expenseIds),
-    ]);
+    ]));
 
     const payersByExpense = new Map<string, { member_id: string; amount_paise: number }[]>();
     for (const p of payers) {
