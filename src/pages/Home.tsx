@@ -4,13 +4,16 @@ import { formatDate, formatDateRange, todayIST } from '../lib/format';
 import { formatMoney } from '../lib/money';
 import { summarize } from '../lib/reports';
 import { useLedgerData } from '../lib/useLedger';
+import { useRole } from '../lib/useRole';
 import { btnGhost, btnPrimary, card } from '../components/ui';
+import type { MemberBalance } from '../lib/ledger';
 
 const mark = `${import.meta.env.BASE_URL}logo-mark.png`;
 
 export function Home() {
   const { trip } = useCurrentTrip();
   const d = useLedgerData(trip?.id);
+  const { memberId, role } = useRole(trip?.id);
   if (trip === undefined) return null;
   if (trip === null) {
     return (
@@ -55,6 +58,7 @@ export function Home() {
             <p className={`text-xl font-semibold tabular-nums ${budget != null && S.total > budget ? 'text-negative' : ''}`}>{budget == null ? 'Not set' : money(Math.abs(budget - S.total))}</p>
           </div>
         </div>)}
+      {d && L && memberId && <MySummary bal={L.balances.find(b => b.member_id === memberId)} holderId={L.holder_id} holderName={name(L.holder_id ?? '')} isHolder={L.holder_id === memberId} money={money} role={role} owes={L.owes} due={L.due} myId={memberId} nameFn={name} />}
       <div className="mt-6 flex items-center justify-between"><h2 className="text-lg font-semibold">Recent activity</h2><Link to="/history" className="text-sm underline">See all</Link></div>
       {recent.length === 0 ? <p className="mt-2 text-ink-muted">Nothing yet. Tap Add expense to record the first one.</p> : (
         <ul className="mt-2 space-y-2">{recent.map((r) => (
@@ -63,5 +67,104 @@ export function Home() {
             <p className={`shrink-0 font-semibold tabular-nums ${r.cls}`}>{r.amt}</p>
           </li>))}</ul>)}
     </section>
+  );
+}
+
+interface MySummaryProps {
+  bal: MemberBalance | undefined; holderId: string | null; holderName: string;
+  isHolder: boolean; money: (n: number) => string; role: string | null;
+  owes: { member_id: string; amount_paise: number }[];
+  due: { member_id: string; amount_paise: number }[];
+  myId: string; nameFn: (id: string) => string;
+}
+
+function MySummary({ bal, holderName, isHolder, money, owes, due, myId, nameFn }: MySummaryProps) {
+  if (!bal) return null;
+
+  const myOwe = owes.find(o => o.member_id === myId);
+  const myDue = due.find(d => d.member_id === myId);
+
+  return (
+    <div className="mt-6">
+      <h2 className="text-lg font-semibold">My summary</h2>
+      <div className="mt-2 space-y-2">
+        {/* Contribution to pool */}
+        {bal.contributed > 0 && (
+          <div className={`${card} flex items-center justify-between`}>
+            <p className="text-sm text-ink-muted">{isHolder ? 'You collected (pool)' : `You paid to ${holderName}`}</p>
+            <p className="font-semibold tabular-nums text-positive">{money(bal.contributed)}</p>
+          </div>
+        )}
+
+        {/* Personal spending */}
+        {bal.paid_personally > 0 && !isHolder && (
+          <div className={`${card} flex items-center justify-between`}>
+            <p className="text-sm text-ink-muted">You paid for expenses directly</p>
+            <p className="font-semibold tabular-nums">{money(bal.paid_personally)}</p>
+          </div>
+        )}
+
+        {/* Your share of expenses */}
+        <div className={`${card} flex items-center justify-between`}>
+          <p className="text-sm text-ink-muted">Your share of expenses</p>
+          <p className="font-semibold tabular-nums">{money(bal.share)}</p>
+        </div>
+
+        {/* Payouts received */}
+        {bal.paid_out > 0 && (
+          <div className={`${card} flex items-center justify-between`}>
+            <p className="text-sm text-ink-muted">{isHolder ? 'You paid out' : 'You received back'}</p>
+            <p className="font-semibold tabular-nums">{money(bal.paid_out)}</p>
+          </div>
+        )}
+
+        {/* Net status */}
+        <div className={`${card} border-2 ${myOwe ? 'border-red-200 dark:border-red-900' : myDue ? 'border-green-200 dark:border-green-900' : 'border-line'}`}>
+          {isHolder ? (
+            <div>
+              <p className="text-sm text-ink-muted">Pool status</p>
+              {owes.length > 0 && (
+                <div className="mt-2 space-y-1">
+                  <p className="text-xs font-medium text-ink-muted">Still owe you:</p>
+                  {owes.map(o => (
+                    <div key={o.member_id} className="flex justify-between text-sm">
+                      <span>{nameFn(o.member_id)}</span>
+                      <span className="font-semibold tabular-nums text-negative">{money(o.amount_paise)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {due.length > 0 && (
+                <div className="mt-2 space-y-1">
+                  <p className="text-xs font-medium text-ink-muted">You owe back:</p>
+                  {due.map(d => (
+                    <div key={d.member_id} className="flex justify-between text-sm">
+                      <span>{nameFn(d.member_id)}</span>
+                      <span className="font-semibold tabular-nums text-positive">{money(d.amount_paise)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {owes.length === 0 && due.length === 0 && <p className="mt-1 text-sm text-positive font-semibold">All settled!</p>}
+            </div>
+          ) : myOwe ? (
+            <div className="flex items-center justify-between">
+              <p className="text-sm">You owe <span className="font-medium">{holderName}</span></p>
+              <p className="text-lg font-bold tabular-nums text-negative">{money(myOwe.amount_paise)}</p>
+            </div>
+          ) : myDue ? (
+            <div className="flex items-center justify-between">
+              <p className="text-sm"><span className="font-medium">{holderName}</span> owes you</p>
+              <p className="text-lg font-bold tabular-nums text-positive">{money(myDue.amount_paise)}</p>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-ink-muted">Settlement status</p>
+              <p className="font-semibold text-positive">All settled!</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
