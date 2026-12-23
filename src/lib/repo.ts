@@ -173,7 +173,8 @@ export async function updateTrip(tripId: string, patch: Partial<TripInput>): Pro
     p_client_op_id: opId(), p_trip_id: tripId,
     p_name: patch.name ?? null, p_destination: patch.destination ?? null,
     p_start_date: patch.start_date ?? null, p_end_date: patch.end_date ?? null,
-    p_currency: patch.currency ?? null, p_budget_paise: patch.budget_paise ?? null,
+    p_currency: patch.currency ?? null,
+    p_budget_paise: 'budget_paise' in patch ? (patch.budget_paise ?? -1) : null,
     p_description: patch.description ?? null,
   });
 }
