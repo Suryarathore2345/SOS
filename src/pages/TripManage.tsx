@@ -104,7 +104,7 @@ function NewInviteCard({ invite, copied, setCopied }: { invite: CreatedInvite; c
 
 export function TripManagePage() {
   const { trip } = useCurrentTrip();
-  const { role } = useRole(trip?.id);
+  const { role, memberId: myMemberId } = useRole(trip?.id);
   const isOrganizer = role === 'organizer';
   const tabs = isOrganizer ? (['members', 'categories', 'invites'] as const) : (['members', 'categories'] as const);
   const [tab, setTab] = useState<'members' | 'categories' | 'invites'>('members');
@@ -125,7 +125,7 @@ export function TripManagePage() {
         ))}
       </div>
       <div className="mt-4">
-        {tab === 'members' && <MembersPanel tripId={trip.id} canEdit={isOrganizer} />}
+        {tab === 'members' && <MembersPanel tripId={trip.id} isOrganizer={isOrganizer} myMemberId={myMemberId} />}
         {tab === 'categories' && <CategoriesPanel tripId={trip.id} />}
         {tab === 'invites' && isOrganizer && <InvitesPanel tripId={trip.id} />}
       </div>
