@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCurrentTrip } from '../lib/currentTrip';
 import { useLedgerData } from '../lib/useLedger';
+import { useRole } from '../lib/useRole';
 import { summarize } from '../lib/reports';
 import { backupJson, deliver, membersCsv, slug, transactionsCsv, tripPdf, type ExportData } from '../lib/exporters';
 import { formatDayShort, todayIST } from '../lib/format';
@@ -18,6 +19,7 @@ export function ReportsPage() {
   const head = <h1 className="text-2xl font-semibold tracking-tight">Reports</h1>;
   if (!trip || !data) return <section>{head}<p className="mt-4 text-ink-muted">Create a trip first. <Link to="/trips" className="underline">Go to trips</Link></p></section>;
 
+  const { memberId } = useRole(trip?.id);
   const today = todayIST(), cur = trip.currency, money = (n: number) => formatMoney(n, cur);
   const S = summarize(data.expenses, today), L = data.ledger;
   const name = (id: string) => data.members.find((m) => m.id === id)?.full_name ?? '?';
@@ -57,12 +59,20 @@ export function ReportsPage() {
       </>)}
 
       <h2 className="mt-8 text-lg font-semibold">Member summary</h2>
-      <ul className="mt-2 space-y-2">{L.balances.filter((b) => b.contributed + b.share + b.paid_personally + b.paid_out > 0).map((b) => (
-        <li key={b.member_id} className={card}>
-          <div className="flex items-center justify-between gap-3"><p className="truncate font-medium">{name(b.member_id)}{b.is_holder ? ' (collector)' : ''}</p>
-            <p className={`text-sm font-semibold tabular-nums ${b.net > 0 ? 'text-positive' : b.net < 0 ? 'text-negative' : 'text-ink-muted'}`}>{b.is_holder ? 'Own money' : b.net > 0 ? `Gets back ${money(b.net)}` : b.net < 0 ? `Owes ${money(-b.net)}` : 'Settled'}</p></div>
-          <p className="text-sm text-ink-muted">Gave {money(b.contributed)} · Share {money(b.share)}{b.paid_personally ? ` · Paid ${money(b.paid_personally)}` : ''}{b.paid_out ? ` · Received back ${money(b.paid_out)}` : ''}</p>
-        </li>))}</ul>
+      <ul className="mt-2 space-y-2">{L.balances.filter((b) => b.contributed + b.share + b.paid_personally + b.paid_out > 0).map((b) => {
+        const isMe = b.member_id === memberId;
+        const label = isMe ? 'You' : name(b.member_id);
+        const tag = b.is_holder ? ' (organizer)' : '';
+        const status = b.is_holder
+          ? (b.net ? `Own money ${money(b.net)}` : 'Settled')
+          : b.net > 0 ? `Gets back ${money(b.net)}` : b.net < 0 ? `Owes ${money(-b.net)}` : 'Settled';
+        return (
+          <li key={b.member_id} className={`${card} ${isMe ? 'ring-1 ring-primary/30' : ''}`}>
+            <div className="flex items-center justify-between gap-3"><p className="truncate font-medium">{label}{tag}</p>
+              <p className={`text-sm font-semibold tabular-nums ${b.net > 0 ? 'text-positive' : b.net < 0 ? 'text-negative' : 'text-ink-muted'}`}>{status}</p></div>
+            <p className="text-sm text-ink-muted">Gave {money(b.contributed)} · Share {money(b.share)}{b.paid_personally ? ` · Paid ${money(b.paid_personally)}` : ''}{b.paid_out ? ` · Received back ${money(b.paid_out)}` : ''}</p>
+          </li>);
+      })}</ul>
 
       <h2 className="mt-8 text-lg font-semibold">Export</h2>
       <p className="text-sm text-ink-muted">On a phone these open the share sheet, so you can send them on WhatsApp or save to Drive.</p>

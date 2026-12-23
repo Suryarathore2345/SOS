@@ -3,21 +3,27 @@ import { useNavigate } from 'react-router-dom';
 import { LogOut, Mail, User, ChevronLeft } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { fetchProfile, type Profile } from '../lib/repo';
+import { supabase } from '../lib/supabase';
 
 export function ProfilePage() {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [memberName, setMemberName] = useState<string | null>(null);
 
   useEffect(() => {
-    if (user) fetchProfile(user.id).then(p => setProfile(p));
+    if (!user) return;
+    Promise.resolve(fetchProfile(user.id)).then(p => setProfile(p)).catch(() => {});
+    supabase.from('trip_members').select('full_name').eq('user_id', user.id).limit(1)
+      .then(({ data }) => { if (data?.[0]) setMemberName(data[0].full_name); });
+
   }, [user?.id]);
 
   if (!user) return null;
 
   const meta = user.user_metadata ?? {};
-  const name = profile?.full_name || meta.full_name || meta.name || '';
+  const name = memberName || profile?.full_name || meta.full_name || meta.name || '';
   const avatar = profile?.avatar_url || meta.avatar_url || meta.picture || '';
   const email = user.email ?? '';
   const provider = user.app_metadata?.provider ?? 'email';

@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Paperclip } from 'lucide-react';
 import { useCurrentTrip } from '../lib/currentTrip';
 import { useLedgerData } from '../lib/useLedger';
+import { useRole } from '../lib/useRole';
 import { deleteContribution, deleteExpense, deletePayout } from '../lib/repo';
 import { formatDate } from '../lib/format';
 import { formatMoney } from '../lib/money';
@@ -21,8 +22,11 @@ export function HistoryPage() {
   if (trip === undefined || (trip && data === undefined)) return null;
   if (trip === null || !data) return <section><h1 className="text-2xl font-semibold tracking-tight">History</h1><p className="mt-4 text-ink-muted">Create a trip to see its transactions. <Link to="/trips" className="underline">Go to trips</Link></p></section>;
 
-  const { members: mem, expenses: exp, contributions: con, payouts: pay, categories: cat } = data;
+  const { memberId } = useRole(trip?.id);
+  const { members: mem, expenses: exp, contributions: con, payouts: pay, categories: cat, ledger: L } = data;
   const name = (id: string) => mem.find((m) => m.id === id)?.full_name ?? '?';
+  const isHolder = L.holder_id === memberId;
+  const holderName = name(L.holder_id ?? '');
   const activeCount = mem.filter((m) => m.status === 'active').length;
   const rows: Row[] = [
     ...exp.filter((e) => !e.is_deleted).map((e): Row => ({ kind: 'expense', e, date: e.expense_date, at: e.created_at })),
@@ -67,16 +71,27 @@ export function HistoryPage() {
         if (r.kind !== 'expense') {
           const m = r.kind === 'contribution' ? r.c : r.p, isIn = r.kind === 'contribution';
           const base = isIn ? 'received' : 'payout';
+          const isMe = m.member_id === memberId;
+
+          let title: string;
+          if (isIn) {
+            title = isHolder ? `${name(m.member_id)} paid you` : isMe ? `You paid ${holderName}` : `${name(m.member_id)} paid ${holderName}`;
+          } else {
+            title = isHolder ? `You paid ${name(m.member_id)}` : isMe ? `${holderName} paid you back` : `${holderName} paid ${name(m.member_id)}`;
+          }
+
           return (
             <li key={m.id} className={card}>
-              <div className="flex items-start justify-between gap-3"><div><p className="font-medium">{isIn ? `Money received from ${name(m.member_id)}` : `Paid out to ${name(m.member_id)}`}</p><p className="text-sm text-ink-muted">{isIn ? 'Money received' : 'Paid out'} \u00b7 {formatDate(r.date)} \u00b7 {m.payment_mode === 'upi' ? 'UPI' : 'Cash'}</p></div>
-                <p className={`font-semibold tabular-nums ${isIn ? 'text-positive' : ''}`}>{isIn ? '+' : '\u2212'}{formatMoney(m.amount_paise, cur)}</p></div>
-              {!closed && <div className="mt-3 flex flex-wrap gap-2"><Link className={btnGhost} to={`/${base}/${m.id}/edit`}>Edit</Link><Link className={btnGhost} to={`/${base}?duplicate=${m.id}`}>Duplicate</Link>
+              <div className="flex items-start justify-between gap-3"><div><p className="font-medium">{title}</p><p className="text-sm text-ink-muted">{formatDate(r.date)} \u00b7 {m.payment_mode === 'upi' ? 'UPI' : 'Cash'}</p></div>
+                <p className={`font-semibold tabular-nums ${isIn && isHolder ? 'text-positive' : !isIn && isMe ? 'text-positive' : ''}`}>{formatMoney(m.amount_paise, cur)}</p></div>
+              {!closed && isHolder && <div className="mt-3 flex flex-wrap gap-2"><Link className={btnGhost} to={`/${base}/${m.id}/edit`}>Edit</Link><Link className={btnGhost} to={`/${base}?duplicate=${m.id}`}>Duplicate</Link>
                 <button type="button" className={btnGhost} onClick={() => window.confirm('Delete this entry? It stays in the audit history.') && (isIn ? deleteContribution(m.id) : deletePayout(m.id))}>Delete</button></div>}
             </li>);
         }
         const e = r.e;
         const catObj = cat.find((x) => x.id === e.category_id);
+        const mySplit = memberId ? e.splits.find(s => s.member_id === memberId) : null;
+        const iPaid = memberId ? e.payers.find(p => p.member_id === memberId) : null;
         const who = e.splits.length === activeCount ? `Everyone (${activeCount})` : `${e.splits.slice(0, 3).map((s) => name(s.member_id)).join(', ')}${e.splits.length > 3 ? ` +${e.splits.length - 3}` : ''}`;
         return (
           <li key={e.id} className={card}>
@@ -84,10 +99,11 @@ export function HistoryPage() {
               <CategoryIcon name={catObj?.icon ?? 'tag'} color={catObj?.color ?? '#6B7C8C'} />
               <div className="min-w-0 flex-1"><p className="truncate font-medium">{e.title} {e.receipt_blob && <Paperclip size={14} className="inline" aria-label="Has receipt" />}</p>
                 <p className="text-sm text-ink-muted">{e.category_name} \u00b7 {formatDate(r.date)} \u00b7 {e.payment_mode === 'upi' ? 'UPI' : 'Cash'}</p>
-                <p className="text-sm text-ink-muted">Paid by {name(e.payers[0]?.member_id ?? '')} \u00b7 Split: {who}</p></div>
+                <p className="text-sm text-ink-muted">{iPaid ? 'You paid' : `Paid by ${name(e.payers[0]?.member_id ?? '')}`} \u00b7 Split: {who}</p>
+                {mySplit && !isHolder && <p className="text-sm font-medium text-ink">Your share: {formatMoney(mySplit.amount_paise, cur)}</p>}</div>
               <p className="font-semibold tabular-nums">{formatMoney(e.amount_paise, cur)}</p>
             </div>
-            {!closed && <div className="mt-3 flex flex-wrap gap-2"><Link className={btnGhost} to={`/expense/${e.id}/edit`}>Edit</Link><Link className={btnGhost} to={`/add?duplicate=${e.id}`}>Duplicate</Link>
+            {!closed && isHolder && <div className="mt-3 flex flex-wrap gap-2"><Link className={btnGhost} to={`/expense/${e.id}/edit`}>Edit</Link><Link className={btnGhost} to={`/add?duplicate=${e.id}`}>Duplicate</Link>
               <button type="button" className={btnGhost} onClick={() => window.confirm('Delete this expense? It stays in the audit history.') && deleteExpense(e.id)}>Delete</button></div>}
           </li>);
       })}</ul>

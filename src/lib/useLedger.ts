@@ -22,6 +22,7 @@ export function useLedgerData(tripId?: string): LedgerData | undefined | null {
 
   const refresh = useCallback(async () => {
     if (!tripId) { setData(null); return; }
+    try {
 
     const [rawMembers, rawExpenses, rawContributions, rawPayouts, rawAudit, categories] = await Promise.all([
       fetchWithCache(`members.${tripId}`, () => fetchMembers(tripId)),
@@ -91,6 +92,11 @@ export function useLedgerData(tripId?: string): LedgerData | undefined | null {
 
     const ledger = computeLedger(members, expenses, contributions, payouts);
     setData({ members, expenses, contributions, payouts, audit, categories, ledger });
+
+    } catch {
+      // All fetches use fetchWithCache — if even cache fails, show nothing
+      setData(null);
+    }
   }, [tripId]);
 
   useEffect(() => { refresh(); }, [refresh]);

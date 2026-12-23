@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCurrentTrip } from '../lib/currentTrip';
 import { formatDate, formatDateRange, todayIST } from '../lib/format';
@@ -99,12 +100,27 @@ export function Home() {
       {d && L && memberId && <MySummary bal={L.balances.find(b => b.member_id === memberId)} holderId={L.holder_id} holderName={name(L.holder_id ?? '')} isHolder={L.holder_id === memberId} money={money} role={role} owes={L.owes} due={L.due} myId={memberId} nameFn={name} />}
       <div className="mt-6 flex items-center justify-between"><h2 className="text-lg font-semibold">Recent activity</h2><Link to="/history" className="text-sm underline">See all</Link></div>
       {recent.length === 0 ? <p className="mt-2 text-ink-muted">Nothing yet. Tap Add expense to record the first one.</p> : (
-        <ul className="mt-2 space-y-2">{recent.map((r) => (
-          <li key={r.id} className={`${card} flex items-center justify-between gap-3`}>
-            <div className="min-w-0"><p className="truncate font-medium">{r.text}</p><p className="text-sm text-ink-muted">{formatDate(r.date)}{r.sub && ` · ${r.sub}`}</p></div>
-            <p className={`shrink-0 font-semibold tabular-nums ${r.cls}`}>{r.amt}</p>
-          </li>))}</ul>)}
+        <RecentList items={recent} />)}
     </section>
+  );
+}
+
+function RecentList({ items }: { items: Row[] }) {
+  const [expanded, setExpanded] = useState<string | null>(null);
+  return (
+    <ul className="mt-2 space-y-2">{items.map((r) => {
+      const open = expanded === r.id;
+      return (
+        <li key={r.id} className={`${card} cursor-pointer`} onClick={() => setExpanded(open ? null : r.id)}>
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className={`font-medium ${open ? '' : 'truncate'}`}>{r.text}</p>
+              <p className={`text-sm text-ink-muted ${open ? '' : 'truncate'}`}>{formatDate(r.date)}{r.sub && ` \u00b7 ${r.sub}`}</p>
+            </div>
+            <p className={`shrink-0 font-semibold tabular-nums ${r.cls}`}>{r.amt}</p>
+          </div>
+        </li>);
+    })}</ul>
   );
 }
 

@@ -20,17 +20,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      const s = data.session;
-      setSession(s);
-      if (s) cacheSet('auth.session', { user: s.user });
-      setLoading(false);
-    }).catch(() => {
+    const restoreFromCache = () => {
       const cached = cacheGet<{ user: User }>('auth.session');
       if (cached) setSession({ user: cached.user } as Session);
       setLoading(false);
+    };
+
+    supabase.auth.getSession().then(({ data }) => {
+      const s = data.session;
+      if (s) {
+        setSession(s);
+        cacheSet('auth.session', { user: s.user });
+        setLoading(false);
+      } else if (!navigator.onLine) {
+        restoreFromCache();
+      } else {
+        setSession(null);
+        setLoading(false);
+      }
+    }).catch(() => {
+      restoreFromCache();
     });
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
+      if (!s && !navigator.onLine) return;
       setSession(s);
       if (s) cacheSet('auth.session', { user: s.user });
       setLoading(false);
