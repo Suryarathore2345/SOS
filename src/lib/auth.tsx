@@ -26,21 +26,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     };
 
-    supabase.auth.getSession().then(({ data }) => {
-      const s = data.session;
-      if (s) {
-        setSession(s);
-        cacheSet('auth.session', { user: s.user });
-        setLoading(false);
-      } else if (!navigator.onLine) {
-        restoreFromCache();
-      } else {
-        setSession(null);
-        setLoading(false);
-      }
-    }).catch(() => {
+    if (!navigator.onLine) {
       restoreFromCache();
-    });
+    } else {
+      supabase.auth.getSession().then(({ data }) => {
+        const s = data.session;
+        if (s) {
+          setSession(s);
+          cacheSet('auth.session', { user: s.user });
+          setLoading(false);
+        } else if (!navigator.onLine) {
+          restoreFromCache();
+        } else {
+          setSession(null);
+          setLoading(false);
+        }
+      }).catch(() => {
+        restoreFromCache();
+      });
+    }
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
       if (!s && !navigator.onLine) return;
