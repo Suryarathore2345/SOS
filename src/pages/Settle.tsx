@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCurrentTrip } from '../lib/currentTrip';
 import { useLedgerData } from '../lib/useLedger';
 import { useRole } from '../lib/useRole';
 import { buildJournal } from '../lib/journal';
 import { formatMoney } from '../lib/money';
+import { formatDate } from '../lib/format';
 import { btnGhost, card } from '../components/ui';
 
 export function SettlePage() {
@@ -13,7 +15,8 @@ export function SettlePage() {
   if (trip === undefined || (trip && data === undefined)) return null;
   const head = <h1 className="text-2xl font-semibold tracking-tight">Settle up</h1>;
   if (!trip || !data) return <section>{head}<p className="mt-4 text-ink-muted">Create a trip first. <Link to="/trips" className="underline">Go to trips</Link></p></section>;
-  const { ledger: L, members, audit } = data;
+  const { ledger: L, members, audit, expenses } = data;
+  const [expandedMember, setExpandedMember] = useState<string | null>(null);
   const cur = trip.currency, money = (n: number) => formatMoney(n, cur);
   const name = (id: string) => members.find((m) => m.id === id)?.full_name ?? '?';
   const isHolder = L.holder_id === memberId;
@@ -24,6 +27,8 @@ export function SettlePage() {
 
   const iOwe = !isHolder ? L.owes.find(o => o.member_id === memberId) : null;
   const imDue = !isHolder ? L.due.find(d => d.member_id === memberId) : null;
+  const activeExp = expenses.filter(e => !e.is_deleted);
+  const expensesFor = (mid: string) => activeExp.filter(e => e.splits.some(s => s.member_id === mid) || e.payers.some(p => p.member_id === mid));
 
   return (
     <section>
@@ -53,6 +58,28 @@ export function SettlePage() {
           )}
         </div>
       )}
+
+      {!isHolder && memberId && (() => {
+        const myExp = expensesFor(memberId);
+        if (myExp.length === 0) return null;
+        return (
+          <details className="mt-4">
+            <summary className="cursor-pointer text-sm font-semibold">Your expense breakdown ({myExp.length})</summary>
+            <ul className="mt-2 space-y-2">{myExp.map(e => {
+              const split = e.splits.find(s => s.member_id === memberId);
+              const paid = e.payers.find(p => p.member_id === memberId);
+              return (
+                <li key={e.id} className={`${card} flex items-center justify-between gap-2 text-sm`}>
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{e.title}</p>
+                    <p className="text-xs text-ink-muted">{formatDate(e.expense_date)}{paid ? ` \u00b7 You paid ${money(paid.amount_paise)}` : ''}{split ? ` \u00b7 Your share ${money(split.amount_paise)}` : ''}</p>
+                  </div>
+                  <p className="shrink-0 tabular-nums">{money(e.amount_paise)}</p>
+                </li>);
+            })}</ul>
+          </details>
+        );
+      })()}
 
       {!hasActivity && <p className="mt-6 text-ink-muted">Nothing to settle yet.</p>}
       {hasActivity && L.owes.length === 0 && L.due.length === 0 && <p role="status" className="mt-6 rounded-xl bg-surface-2 px-3 py-2 text-sm text-positive">Everyone is settled. Nobody owes anything.</p>}
@@ -88,11 +115,32 @@ export function SettlePage() {
             const status = b.is_holder
               ? (b.net ? `Own money ${money(b.net)}` : 'Settled')
               : b.net > 0 ? `Gets back ${money(b.net)}` : b.net < 0 ? `Owes ${money(-b.net)}` : 'Settled';
+            const isOpen = expandedMember === b.member_id;
+            const memberExp = isOpen ? expensesFor(b.member_id) : [];
             return (
-              <li key={b.member_id} className={`${card} flex items-center justify-between gap-3 ${isMe ? 'ring-1 ring-primary/30' : ''}`}>
-                <div className="min-w-0"><p className="truncate font-medium">{label}{tag}</p>
-                  <p className="text-sm text-ink-muted">{detail}</p></div>
-                <p className={`shrink-0 text-sm font-semibold tabular-nums ${b.net > 0 ? 'text-positive' : b.net < 0 ? 'text-negative' : 'text-ink-muted'}`}>{status}</p>
+              <li key={b.member_id} className={`${card} ${isMe ? 'ring-1 ring-primary/30' : ''}`}>
+                <div className="flex cursor-pointer items-center justify-between gap-3" onClick={() => setExpandedMember(isOpen ? null : b.member_id)}>
+                  <div className="min-w-0"><p className="truncate font-medium">{label}{tag} <span className="text-xs text-ink-muted">{isOpen ? '\u25B2' : '\u25BC'}</span></p>
+                    <p className="text-sm text-ink-muted">{detail}</p></div>
+                  <p className={`shrink-0 text-sm font-semibold tabular-nums ${b.net > 0 ? 'text-positive' : b.net < 0 ? 'text-negative' : 'text-ink-muted'}`}>{status}</p>
+                </div>
+                {isOpen && memberExp.length > 0 && (
+                  <ul className="mt-3 space-y-1 border-t border-line pt-3">
+                    {memberExp.map(e => {
+                      const split = e.splits.find(s => s.member_id === b.member_id);
+                      const paid = e.payers.find(p => p.member_id === b.member_id);
+                      return (
+                        <li key={e.id} className="flex items-center justify-between gap-2 text-sm">
+                          <div className="min-w-0">
+                            <p className="truncate">{e.title}</p>
+                            <p className="text-xs text-ink-muted">{formatDate(e.expense_date)}{paid ? ` \u00b7 Paid ${money(paid.amount_paise)}` : ''}{split ? ` \u00b7 Share ${money(split.amount_paise)}` : ''}</p>
+                          </div>
+                          <p className="shrink-0 tabular-nums">{money(e.amount_paise)}</p>
+                        </li>);
+                    })}
+                  </ul>
+                )}
+                {isOpen && memberExp.length === 0 && <p className="mt-3 border-t border-line pt-3 text-sm text-ink-muted">No expenses</p>}
               </li>);
           })}</ul>
         </>

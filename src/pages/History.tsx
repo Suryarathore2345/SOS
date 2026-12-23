@@ -92,15 +92,31 @@ export function HistoryPage() {
         const catObj = cat.find((x) => x.id === e.category_id);
         const mySplit = memberId ? e.splits.find(s => s.member_id === memberId) : null;
         const iPaid = memberId ? e.payers.find(p => p.member_id === memberId) : null;
-        const who = e.splits.length === activeCount ? `Everyone (${activeCount})` : `${e.splits.slice(0, 3).map((s) => name(s.member_id)).join(', ')}${e.splits.length > 3 ? ` +${e.splits.length - 3}` : ''}`;
+        const who = e.splits.length === activeCount ? `Everyone (${activeCount})` : `${e.splits.slice(0, 3).map((s) => s.member_id === memberId ? 'You' : name(s.member_id)).join(', ')}${e.splits.length > 3 ? ` +${e.splits.length - 3}` : ''}`;
+        const paidAmt = iPaid ? iPaid.amount_paise : 0;
+        const shareAmt = mySplit ? mySplit.amount_paise : 0;
+        let impact = '';
+        let impactCls = '';
+        if (iPaid && mySplit) {
+          const diff = paidAmt - shareAmt;
+          if (diff > 0) { impact = `You paid ${formatMoney(paidAmt, cur)}, your share ${formatMoney(shareAmt, cur)} \u00b7 You get back ${formatMoney(diff, cur)}`; impactCls = 'text-positive'; }
+          else if (diff < 0) { impact = `You paid ${formatMoney(paidAmt, cur)}, your share ${formatMoney(shareAmt, cur)} \u00b7 You owe ${formatMoney(-diff, cur)}`; impactCls = 'text-negative'; }
+          else { impact = `You paid ${formatMoney(paidAmt, cur)} \u00b7 Exact share`; impactCls = 'text-ink-muted'; }
+        } else if (iPaid) {
+          impact = `You paid ${formatMoney(paidAmt, cur)} for ${e.splits.map(s => name(s.member_id)).join(', ')}`;
+          impactCls = 'text-positive';
+        } else if (mySplit) {
+          impact = `Your share: ${formatMoney(shareAmt, cur)} \u00b7 Paid by ${name(e.payers[0]?.member_id ?? '')}`;
+          impactCls = 'text-negative';
+        }
         return (
           <li key={e.id} className={card}>
             <div className="flex items-start gap-3">
               <CategoryIcon name={catObj?.icon ?? 'tag'} color={catObj?.color ?? '#6B7C8C'} />
               <div className="min-w-0 flex-1"><p className="truncate font-medium">{e.title} {e.receipt_blob && <Paperclip size={14} className="inline" aria-label="Has receipt" />}</p>
                 <p className="text-sm text-ink-muted">{e.category_name} \u00b7 {formatDate(r.date)} \u00b7 {e.payment_mode === 'upi' ? 'UPI' : 'Cash'}</p>
-                <p className="text-sm text-ink-muted">{iPaid ? 'You paid' : `Paid by ${name(e.payers[0]?.member_id ?? '')}`} \u00b7 Split: {who}</p>
-                {mySplit && !isHolder && <p className="text-sm font-medium text-ink">Your share: {formatMoney(mySplit.amount_paise, cur)}</p>}</div>
+                <p className="text-sm text-ink-muted">Split: {who}</p>
+                {impact && <p className={`text-sm font-medium ${impactCls}`}>{impact}</p>}</div>
               <p className="font-semibold tabular-nums">{formatMoney(e.amount_paise, cur)}</p>
             </div>
             {!closed && isHolder && <div className="mt-3 flex flex-wrap gap-2"><Link className={btnGhost} to={`/expense/${e.id}/edit`}>Edit</Link><Link className={btnGhost} to={`/add?duplicate=${e.id}`}>Duplicate</Link>
