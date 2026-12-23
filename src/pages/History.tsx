@@ -17,12 +17,12 @@ export function HistoryPage() {
   const { trip } = useCurrentTrip();
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
   const data = useLedgerData(trip?.id);
+  const { memberId } = useRole(trip?.id);
   const [f, setF] = useState({ q: '', from: '', to: '', category: '', member: '', type: 'all' });
   const [open, setOpen] = useState(false);
   if (trip === undefined || (trip && data === undefined)) return null;
   if (trip === null || !data) return <section><h1 className="text-2xl font-semibold tracking-tight">History</h1><p className="mt-4 text-ink-muted">Create a trip to see its transactions. <Link to="/trips" className="underline">Go to trips</Link></p></section>;
 
-  const { memberId } = useRole(trip?.id);
   const { members: mem, expenses: exp, contributions: con, payouts: pay, categories: cat, ledger: L } = data;
   const name = (id: string) => mem.find((m) => m.id === id)?.full_name ?? '?';
   const isHolder = L.holder_id === memberId;

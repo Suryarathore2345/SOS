@@ -13,13 +13,12 @@ import { DailyBars, HBar } from '../components/Charts';
 export function ReportsPage() {
   const { trip } = useCurrentTrip();
   const data = useLedgerData(trip?.id);
+  const { memberId } = useRole(trip?.id);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   if (trip === undefined || (trip && data === undefined)) return null;
   const head = <h1 className="text-2xl font-semibold tracking-tight">Reports</h1>;
   if (!trip || !data) return <section>{head}<p className="mt-4 text-ink-muted">Create a trip first. <Link to="/trips" className="underline">Go to trips</Link></p></section>;
-
-  const { memberId } = useRole(trip?.id);
   const today = todayIST(), cur = trip.currency, money = (n: number) => formatMoney(n, cur);
   const S = summarize(data.expenses, today), L = data.ledger;
   const name = (id: string) => data.members.find((m) => m.id === id)?.full_name ?? '?';
