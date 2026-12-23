@@ -1,0 +1,43 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Brand palette (from the product spec) */
+@theme {
+  --color-snow: #F8FBFF;
+  --color-ice: #E5F1FA;
+  --color-glacier: #B8D8ED;
+  --color-navy: #17324D;
+  --color-deep-slate: #30475E;
+  --color-alpine: #4B8F91;
+  --color-pine: #47745E;
+}
+
+/* Semantic tokens: components use these, so light/dark and status colours change in one place */
+:root {
+  --bg: #F8FBFF; --surface: #FFFFFF; --surface-2: #E5F1FA; --line: #D3E6F3;
+  --ink: #17324D; --ink-muted: #30475E;
+  --primary: #17324D; --on-primary: #F8FBFF; --accent: #4B8F91;
+  --positive: #47745E; --negative: #B3402F; --pending: #9A6212;
+}
+.dark {
+  --bg: #0E2033; --surface: #17324D; --surface-2: #1D3D5C; --line: #2C4A68;
+  --ink: #F8FBFF; --ink-muted: #B8D8ED;
+  --primary: #B8D8ED; --on-primary: #17324D; --accent: #6FB5B7;
+  --positive: #7FC29B; --negative: #F08A7A; --pending: #F2C066;
+}
+@theme inline {
+  --color-bg: var(--bg); --color-surface: var(--surface); --color-surface-2: var(--surface-2);
+  --color-line: var(--line); --color-ink: var(--ink); --color-ink-muted: var(--ink-muted);
+  --color-primary: var(--primary); --color-on-primary: var(--on-primary); --color-accent: var(--accent);
+  --color-positive: var(--positive); --color-negative: var(--negative); --color-pending: var(--pending);
+}
+
+html { color-scheme: light; }
+html.dark { color-scheme: dark; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
