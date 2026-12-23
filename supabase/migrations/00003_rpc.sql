@@ -171,7 +171,7 @@ begin
   if p_phone is not null then update public.trip_members set phone = p_phone where id = p_member_id; end if;
   if p_role is not null then
     if p_role not in ('organizer','member','read_only') then raise exception 'Invalid role'; end if;
-    update public.trip_members set role = p_role::public.member_role where id = p_member_id;
+    update public.trip_members set role = p_role where id = p_member_id;
   end if;
   if p_status is not null then
     if p_status not in ('active','archived') then raise exception 'Invalid status'; end if;
@@ -180,7 +180,7 @@ begin
       where trip_id = v_trip and role = 'organizer' and status = 'active' and id <> p_member_id;
       if v_org_count = 0 then raise exception 'A trip needs at least one active organizer'; end if;
     end if;
-    update public.trip_members set status = p_status::public.member_status where id = p_member_id;
+    update public.trip_members set status = p_status where id = p_member_id;
   end if;
 
   v_prev := jsonb_build_object('member_id', p_member_id);
