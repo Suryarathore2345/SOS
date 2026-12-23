@@ -12,11 +12,11 @@ export function SettlePage() {
   const { trip } = useCurrentTrip();
   const data = useLedgerData(trip?.id);
   const { memberId, role } = useRole(trip?.id);
+  const [expandedMember, setExpandedMember] = useState<string | null>(null);
   if (trip === undefined || (trip && data === undefined)) return null;
   const head = <h1 className="text-2xl font-semibold tracking-tight">Settle up</h1>;
   if (!trip || !data) return <section>{head}<p className="mt-4 text-ink-muted">Create a trip first. <Link to="/trips" className="underline">Go to trips</Link></p></section>;
   const { ledger: L, members, audit, expenses } = data;
-  const [expandedMember, setExpandedMember] = useState<string | null>(null);
   const cur = trip.currency, money = (n: number) => formatMoney(n, cur);
   const name = (id: string) => members.find((m) => m.id === id)?.full_name ?? '?';
   const isHolder = L.holder_id === memberId;
