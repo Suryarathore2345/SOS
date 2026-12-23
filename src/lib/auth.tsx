@@ -23,9 +23,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(data.session);
       setLoading(false);
     });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
       setLoading(false);
+      if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && s) {
+        supabase.rpc('claim_trip_memberships').then(() => {});
+      }
     });
     return () => subscription.unsubscribe();
   }, []);
