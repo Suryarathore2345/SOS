@@ -1,8 +1,8 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useCurrentTrip } from '../lib/currentTrip';
-import { createTrip, db, updateTrip, validateTrip, type Trip } from '../lib/db';
+import { createTrip, updateTrip, fetchTrip, type Trip } from '../lib/repo';
+import { validateTrip } from '../lib/db';
 import { formatPlain, parseAmountToPaise } from '../lib/money';
 import { btnGhost, btnPrimary, Field, inputCls } from '../components/ui';
 
@@ -10,7 +10,7 @@ const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'THB'];
 
 function TripForm({ initial }: { initial?: Trip }) {
   const nav = useNavigate();
-  const { setCurrentTripId } = useCurrentTrip();
+  const { setCurrentTripId, refresh } = useCurrentTrip();
   const [v, setV] = useState({
     name: initial?.name ?? '', destination: initial?.destination ?? '', start_date: initial?.start_date ?? '', end_date: initial?.end_date ?? '',
     currency: initial?.currency ?? 'INR', budget: initial?.budget_paise != null ? formatPlain(initial.budget_paise) : '',
@@ -24,12 +24,12 @@ function TripForm({ initial }: { initial?: Trip }) {
     const errs = validateTrip(v);
     let budget_paise: number | null = null;
     if (v.budget.trim()) { budget_paise = parseAmountToPaise(v.budget); if (budget_paise === null) errs.budget = 'Enter an amount like 25000'; }
-    if (!initial && !v.organizer_name.trim()) errs.organizer_name = 'Enter the organizer’s name';
+    if (!initial && !v.organizer_name.trim()) errs.organizer_name = 'Enter the organizer\u2019s name';
     setErrors(errs);
     if (Object.keys(errs).length) return;
     const input = { name: v.name.trim(), destination: v.destination.trim(), start_date: v.start_date, end_date: v.end_date, currency: v.currency, budget_paise, description: v.description.trim() };
-    if (initial) { await updateTrip(initial.id, input); nav('/trips'); }
-    else { const id = await createTrip({ ...input, organizer_name: v.organizer_name.trim() }); setCurrentTripId(id); nav('/trip'); }
+    if (initial) { await updateTrip(initial.id, input); refresh(); nav('/trips'); }
+    else { const id = await createTrip({ ...input, organizer_name: v.organizer_name.trim() }); refresh(); setCurrentTripId(id); nav('/trip'); }
   }
 
   return (
@@ -56,7 +56,11 @@ function TripForm({ initial }: { initial?: Trip }) {
 
 export function TripFormPage() {
   const { id } = useParams();
-  const trip = useLiveQuery(async () => (id ? ((await db.trips.get(id)) ?? null) : null), [id]);
+  const [trip, setTrip] = useState<Trip | null | undefined>(undefined);
+  useEffect(() => {
+    if (!id) { setTrip(null); return; }
+    fetchTrip(id).then(t => setTrip(t));
+  }, [id]);
   if (id && trip === undefined) return null;
   return (
     <section className="max-w-xl">

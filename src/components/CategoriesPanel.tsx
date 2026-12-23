@@ -1,6 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { addCategory, db, setCategoryArchived, updateCategory, type Category } from '../lib/db';
+import { useEffect, useState, type FormEvent } from 'react';
+import { addCategory, updateCategory, fetchCategories, type Category } from '../lib/repo';
 import { CATEGORY_COLORS, CATEGORY_ICONS, CategoryIcon } from '../lib/icons';
 import { btnGhost, btnPrimary, card, Field, inputCls } from './ui';
 
@@ -38,8 +37,13 @@ function CategoryForm({ tripId, category, onDone }: { tripId: string; category?:
 }
 
 export function CategoriesPanel({ tripId }: { tripId: string }) {
-  const cats = useLiveQuery(() => db.categories.where('trip_id').equals(tripId).toArray(), [tripId]);
+  const [cats, setCats] = useState<Category[] | undefined>(undefined);
   const [editing, setEditing] = useState<Category | 'new' | null>(null);
+  const [rev, setRev] = useState(0);
+  const refresh = () => setRev(r => r + 1);
+
+  useEffect(() => { fetchCategories(tripId).then(setCats); }, [tripId, rev]);
+
   if (!cats) return null;
   const sorted = [...cats].sort((a, b) => a.created_at.localeCompare(b.created_at));
   const Row = ({ c }: { c: Category }) => (
@@ -47,12 +51,12 @@ export function CategoriesPanel({ tripId }: { tripId: string }) {
       <CategoryIcon name={c.icon} color={c.color} />
       <div className="min-w-0 flex-1"><p className="truncate font-medium">{c.name}</p>{c.description && <p className="truncate text-sm text-ink-muted">{c.description}</p>}</div>
       <button type="button" className={btnGhost} onClick={() => setEditing(c)}>Edit</button>
-      <button type="button" className={btnGhost} onClick={() => setCategoryArchived(c.id, !c.is_archived)}>{c.is_archived ? 'Restore' : 'Archive'}</button>
+      <button type="button" className={btnGhost} onClick={async () => { await updateCategory(c.id, { is_archived: !c.is_archived }); refresh(); }}>{c.is_archived ? 'Restore' : 'Archive'}</button>
     </li>
   );
   return (
     <div className="space-y-3">
-      {editing ? <CategoryForm key={editing === 'new' ? 'new' : editing.id} tripId={tripId} category={editing === 'new' ? undefined : editing} onDone={() => setEditing(null)} />
+      {editing ? <CategoryForm key={editing === 'new' ? 'new' : editing.id} tripId={tripId} category={editing === 'new' ? undefined : editing} onDone={() => { setEditing(null); refresh(); }} />
         : <button type="button" className={btnPrimary} onClick={() => setEditing('new')}>Add category</button>}
       <ul className="space-y-3">{sorted.filter((c) => !c.is_archived).map((c) => <Row key={c.id} c={c} />)}</ul>
       {sorted.some((c) => c.is_archived) && (<>

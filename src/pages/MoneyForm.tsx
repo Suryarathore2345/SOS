@@ -1,8 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useCurrentTrip } from '../lib/currentTrip';
-import { addContribution, addPayout, db, updateContribution, updatePayout, type Contribution, type Member, type PaymentMode, type Payout, type Trip } from '../lib/db';
+import {
+  addContribution, addPayout, updateContribution, updatePayout,
+  fetchMembers, fetchContribution, fetchPayout,
+  type Contribution, type Payout, type TripMember, type PaymentMode, type Trip,
+} from '../lib/repo';
 import { formatPlain, parseAmountToPaise } from '../lib/money';
 import { todayIST } from '../lib/format';
 import { btnGhost, btnPrimary, Field, inputCls, Segmented } from '../components/ui';
@@ -13,9 +16,9 @@ const COPY = {
   contribution: { title: 'Money received', editTitle: 'Edit payment', q1: 'How much money did you receive?', q2: 'Who gave you the money?', save: 'Save payment', saved: 'Payment saved', updated: 'Payment updated' },
   payout: { title: 'Pay back', editTitle: 'Edit payout', q1: 'How much are you paying back?', q2: 'Who are you paying?', save: 'Save payout', saved: 'Payout saved', updated: 'Payout updated' },
 };
-const dateOf = (m: Money) => ('payout_date' in m ? m.payout_date : m.contribution_date);
+const dateOf = (m: Money) => ('payout_date' in m ? m.payout_date : (m as Contribution).contribution_date);
 
-function MoneyForm({ kind, trip, members, source, isEdit, prefill }: { kind: MoneyKind; trip: Trip; members: Member[]; source?: Money; isEdit: boolean; prefill: { member?: string; amount?: number } }) {
+function MoneyForm({ kind, trip, members, source, isEdit, prefill }: { kind: MoneyKind; trip: Trip; members: TripMember[]; source?: Money; isEdit: boolean; prefill: { member?: string; amount?: number } }) {
   const nav = useNavigate();
   const c = COPY[kind];
   const pickable = members.filter((m) => m.status === 'active' || m.id === source?.member_id || m.id === prefill.member).sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -65,8 +68,20 @@ export function MoneyFormPage({ kind }: { kind: MoneyKind }) {
   const [sp] = useSearchParams();
   const sourceId = id ?? sp.get('duplicate');
   const { trip } = useCurrentTrip();
-  const source = useLiveQuery(async () => (sourceId ? (((await (kind === 'payout' ? db.payouts : db.contributions).get(sourceId)) as Money | undefined) ?? null) : null), [sourceId, kind]);
-  const members = useLiveQuery(async () => (trip ? db.members.where('trip_id').equals(trip.id).toArray() : []), [trip?.id]);
+  const [source, setSource] = useState<Money | null | undefined>(undefined);
+  const [members, setMembers] = useState<TripMember[] | undefined>(undefined);
+
+  useEffect(() => {
+    if (!trip) { setMembers([]); return; }
+    fetchMembers(trip.id).then(setMembers);
+  }, [trip?.id]);
+
+  useEffect(() => {
+    if (!sourceId) { setSource(null); return; }
+    const fetcher = kind === 'payout' ? fetchPayout : fetchContribution;
+    fetcher(sourceId).then(d => setSource(d));
+  }, [sourceId, kind]);
+
   if (trip === undefined || !members || (sourceId && source === undefined)) return null;
   const c = COPY[kind];
   const msg = (t: string) => <section><h1 className="text-2xl font-semibold tracking-tight">{c.title}</h1><p className="mt-4 text-ink-muted">{t} <Link to="/trips" className="underline">Go to trips</Link></p></section>;

@@ -1,8 +1,10 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useCurrentTrip } from '../lib/currentTrip';
-import { addExpense, db, updateExpense, type Category, type Expense, type Member, type PaymentMode, type Trip } from '../lib/db';
+import {
+  addExpense, updateExpense, fetchMembers, fetchCategories, fetchExpenseWithDetails,
+  type TripMember, type Category, type ExpenseWithDetails, type PaymentMode, type Trip,
+} from '../lib/repo';
 import { allocate, parseScaled, type SplitMethod } from '../lib/splits';
 import { formatMoney, formatPlain, parseAmountToPaise } from '../lib/money';
 import { todayIST } from '../lib/format';
@@ -13,7 +15,7 @@ import { btnGhost, btnPrimary, card, Field, inputCls, Segmented } from '../compo
 const METHODS: { value: SplitMethod; label: string }[] = [{ value: 'equal', label: 'Equally' }, { value: 'exact', label: 'Exact' }, { value: 'percentage', label: '%' }, { value: 'weighted', label: 'Weights' }];
 const unitHint = { equal: '', exact: 'Amount', percentage: '%', weighted: 'Weight' } as const;
 
-function ExpenseForm({ trip, members, cats, source, isEdit }: { trip: Trip; members: Member[]; cats: Category[]; source?: Expense; isEdit: boolean }) {
+function ExpenseForm({ trip, members, cats, source, isEdit }: { trip: Trip; members: TripMember[]; cats: Category[]; source?: ExpenseWithDetails; isEdit: boolean }) {
   const nav = useNavigate();
   const involved = new Set([...(source?.splits.map((s) => s.member_id) ?? []), ...(source?.payers.map((p) => p.member_id) ?? [])]);
   const pickable = members.filter((m) => m.status === 'active' || involved.has(m.id)).sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -33,7 +35,7 @@ function ExpenseForm({ trip, members, cats, source, isEdit }: { trip: Trip; memb
   const [title, setTitle] = useState(source?.title ?? '');
   const [notes, setNotes] = useState(source?.notes ?? '');
   const [date, setDate] = useState(isEdit && source ? source.expense_date : todayIST());
-  const [receipt, setReceipt] = useState<Blob | null>(isEdit ? (source?.receipt_blob ?? null) : null);
+  const [receipt, setReceipt] = useState<Blob | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const [errors, setErrors] = useState<{ amount?: string; category?: string; form?: string }>({});
 
@@ -63,9 +65,9 @@ function ExpenseForm({ trip, members, cats, source, isEdit }: { trip: Trip; memb
     if (!alloc && total) errs.form = 'Check the split';
     setErrors(errs);
     if (Object.keys(errs).length || !total) return;
-    const input = { title, amount_paise: total, paid_by: paidBy, payment_mode: mode, category_id: categoryId, expense_date: date || todayIST(), notes, receipt_blob: receipt, split_method: effMethod, participant_ids: participants, split_inputs: effMethod === 'equal' ? {} : numeric };
+    const input = { title, amount_paise: total, paid_by: paidBy, payment_mode: mode, category_id: categoryId, expense_date: date || todayIST(), notes, split_method: effMethod, participant_ids: participants, split_inputs: effMethod === 'equal' ? {} : numeric };
     try {
-      if (isEdit && source) await updateExpense(source.id, input); else await addExpense(trip.id, input);
+      if (isEdit && source) await updateExpense(source.id, source.version, input); else await addExpense(trip.id, input);
       nav('/history', { state: { notice: isEdit ? 'Expense updated' : 'Expense saved' } });
     } catch (err) { setErrors({ form: err instanceof Error ? err.message : 'Could not save' }); }
   }
@@ -99,7 +101,7 @@ function ExpenseForm({ trip, members, cats, source, isEdit }: { trip: Trip; memb
             {remaining !== null && remaining !== 0 && <p className="text-sm text-pending">{remaining > 0 ? `${formatMoney(remaining, trip.currency)} still to assign` : `${formatMoney(-remaining, trip.currency)} over`}</p>}
           </div>)}
         {alloc?.ok && participants.length > 0 && (
-          <p className="text-sm text-ink-muted">{participants.map((id) => `${name(id)} ${formatMoney(alloc.shares[id]!, trip.currency)}`).join(' · ')}</p>)}
+          <p className="text-sm text-ink-muted">{participants.map((id) => `${name(id)} ${formatMoney(alloc.shares[id]!, trip.currency)}`).join(' \u00b7 ')}</p>)}
         {alloc && !alloc.ok && splitType === 'custom' && <p className="text-sm text-pending">{alloc.error}</p>}
       </div>
 
@@ -134,9 +136,21 @@ export function ExpenseFormPage() {
   const [sp] = useSearchParams();
   const sourceId = id ?? sp.get('duplicate');
   const { trip } = useCurrentTrip();
-  const source = useLiveQuery(async () => (sourceId ? ((await db.expenses.get(sourceId)) ?? null) : null), [sourceId]);
-  const members = useLiveQuery(async () => (trip ? db.members.where('trip_id').equals(trip.id).toArray() : []), [trip?.id]);
-  const cats = useLiveQuery(async () => (trip ? db.categories.where('trip_id').equals(trip.id).toArray() : []), [trip?.id]);
+  const [source, setSource] = useState<ExpenseWithDetails | null | undefined>(undefined);
+  const [members, setMembers] = useState<TripMember[] | undefined>(undefined);
+  const [cats, setCats] = useState<Category[] | undefined>(undefined);
+
+  useEffect(() => {
+    if (!trip) { setMembers([]); setCats([]); return; }
+    fetchMembers(trip.id).then(setMembers);
+    fetchCategories(trip.id).then(setCats);
+  }, [trip?.id]);
+
+  useEffect(() => {
+    if (!sourceId) { setSource(null); return; }
+    fetchExpenseWithDetails(sourceId).then(e => setSource(e));
+  }, [sourceId]);
+
   if (trip === undefined || !members || !cats || (sourceId && source === undefined)) return null;
   const msg = (t: string) => <section><h1 className="text-2xl font-semibold tracking-tight">Add expense</h1><p className="mt-4 text-ink-muted">{t} <Link to="/trips" className="underline">Go to trips</Link></p></section>;
   if (trip === null) return msg('Create a trip first.');

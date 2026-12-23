@@ -1,11 +1,14 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useCurrentTrip } from '../lib/currentTrip';
-import { setTripStatus, type Trip } from '../lib/db';
+import { setTripStatus, type Trip } from '../lib/repo';
+import { useRole } from '../lib/useRole';
 import { formatDateRange } from '../lib/format';
 import { btnGhost, btnPrimary, card } from '../components/ui';
 
 function TripRow({ t, isCurrent }: { t: Trip; isCurrent: boolean }) {
-  const { setCurrentTripId } = useCurrentTrip();
+  const { setCurrentTripId, refresh } = useCurrentTrip();
+  const { role } = useRole(t.id);
+  const isOrganizer = role === 'organizer';
   const nav = useNavigate();
   return (
     <li className={card}>
@@ -19,10 +22,12 @@ function TripRow({ t, isCurrent }: { t: Trip; isCurrent: boolean }) {
       <div className="mt-3 flex flex-wrap gap-2">
         {!isCurrent && <button type="button" className={btnGhost} onClick={() => { setCurrentTripId(t.id); nav('/'); }}>Switch to this trip</button>}
         {isCurrent && <Link to="/trip" className={btnGhost}>Members and categories</Link>}
-        <Link to={`/trips/${t.id}/edit`} className={btnGhost}>Edit</Link>
-        <button type="button" className={btnGhost} onClick={() => setTripStatus(t.id, t.status === 'active' ? 'closed' : 'active')}>
-          {t.status === 'active' ? 'Close trip' : 'Reopen trip'}
-        </button>
+        {isOrganizer && <Link to={`/trips/${t.id}/edit`} className={btnGhost}>Edit</Link>}
+        {isOrganizer && (
+          <button type="button" className={btnGhost} onClick={async () => { await setTripStatus(t.id, t.status === 'active' ? 'closed' : 'active'); refresh(); }}>
+            {t.status === 'active' ? 'Close trip' : 'Reopen trip'}
+          </button>
+        )}
       </div>
     </li>
   );
