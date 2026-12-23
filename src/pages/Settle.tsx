@@ -75,24 +75,28 @@ export function SettlePage() {
           </li>))}</ul>
       </>)}
 
-      <h2 className="mt-8 text-lg font-semibold">Everyone&apos;s balances</h2>
-      <ul className="mt-2 space-y-2">{L.balances.filter((b) => b.contributed + b.share + b.paid_personally + b.paid_out > 0 || members.find((m) => m.id === b.member_id)?.status === 'active').map((b) => {
-        const isMe = b.member_id === memberId;
-        const label = isMe ? 'You' : name(b.member_id);
-        const tag = b.is_holder ? ' (organizer)' : '';
-        const detail = b.is_holder
-          ? `Share ${money(b.share)}`
-          : `Gave ${money(b.contributed)} \u00b7 Share ${money(b.share)}${b.paid_personally ? ` \u00b7 Paid ${money(b.paid_personally)}` : ''}`;
-        const status = b.is_holder
-          ? (b.net ? `Own money ${money(b.net)}` : 'Settled')
-          : b.net > 0 ? `Gets back ${money(b.net)}` : b.net < 0 ? `Owes ${money(-b.net)}` : 'Settled';
-        return (
-          <li key={b.member_id} className={`${card} flex items-center justify-between gap-3 ${isMe ? 'ring-1 ring-primary/30' : ''}`}>
-            <div className="min-w-0"><p className="truncate font-medium">{label}{tag}</p>
-              <p className="text-sm text-ink-muted">{detail}</p></div>
-            <p className={`shrink-0 text-sm font-semibold tabular-nums ${b.net > 0 ? 'text-positive' : b.net < 0 ? 'text-negative' : 'text-ink-muted'}`}>{status}</p>
-          </li>);
-      })}</ul>
+      {isHolder ? (
+        <>
+          <h2 className="mt-8 text-lg font-semibold">Everyone&apos;s balances</h2>
+          <ul className="mt-2 space-y-2">{L.balances.filter((b) => b.contributed + b.share + b.paid_personally + b.paid_out > 0 || members.find((m) => m.id === b.member_id)?.status === 'active').map((b) => {
+            const isMe = b.member_id === memberId;
+            const label = isMe ? 'You' : name(b.member_id);
+            const tag = b.is_holder ? ' (organizer)' : '';
+            const detail = b.is_holder
+              ? `Share ${money(b.share)}`
+              : `Gave ${money(b.contributed)} \u00b7 Share ${money(b.share)}${b.paid_personally ? ` \u00b7 Paid ${money(b.paid_personally)}` : ''}`;
+            const status = b.is_holder
+              ? (b.net ? `Own money ${money(b.net)}` : 'Settled')
+              : b.net > 0 ? `Gets back ${money(b.net)}` : b.net < 0 ? `Owes ${money(-b.net)}` : 'Settled';
+            return (
+              <li key={b.member_id} className={`${card} flex items-center justify-between gap-3 ${isMe ? 'ring-1 ring-primary/30' : ''}`}>
+                <div className="min-w-0"><p className="truncate font-medium">{label}{tag}</p>
+                  <p className="text-sm text-ink-muted">{detail}</p></div>
+                <p className={`shrink-0 text-sm font-semibold tabular-nums ${b.net > 0 ? 'text-positive' : b.net < 0 ? 'text-negative' : 'text-ink-muted'}`}>{status}</p>
+              </li>);
+          })}</ul>
+        </>
+      ) : null}
 
       {role === 'organizer' && (
         <details className="mt-8">

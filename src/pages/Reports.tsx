@@ -21,6 +21,7 @@ export function ReportsPage() {
   if (!trip || !data) return <section>{head}<p className="mt-4 text-ink-muted">Create a trip first. <Link to="/trips" className="underline">Go to trips</Link></p></section>;
   const today = todayIST(), cur = trip.currency, money = (n: number) => formatMoney(n, cur);
   const S = summarize(data.expenses, today), L = data.ledger;
+  const isHolder = L.holder_id === memberId;
   const name = (id: string) => data.members.find((m) => m.id === id)?.full_name ?? '?';
   const color = (id: string) => data.categories.find((c) => c.id === id)?.color;
   const ex: ExportData = { trip, members: data.members, categories: data.categories, expenses: data.expenses, contributions: data.contributions, payouts: data.payouts, audit: data.audit, ledger: L };
@@ -58,7 +59,11 @@ export function ReportsPage() {
       </>)}
 
       <h2 className="mt-8 text-lg font-semibold">Member summary</h2>
-      <ul className="mt-2 space-y-2">{L.balances.filter((b) => b.contributed + b.share + b.paid_personally + b.paid_out > 0).map((b) => {
+      <ul className="mt-2 space-y-2">{L.balances.filter((b) => {
+        if (b.contributed + b.share + b.paid_personally + b.paid_out === 0) return false;
+        if (isHolder) return true;
+        return b.member_id === memberId || b.is_holder;
+      }).map((b) => {
         const isMe = b.member_id === memberId;
         const label = isMe ? 'You' : name(b.member_id);
         const tag = b.is_holder ? ' (organizer)' : '';
