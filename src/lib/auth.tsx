@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import { cacheSet, cacheGet } from './offlineCache';
 
 interface AuthCtx {
   user: User | null;
@@ -20,11 +21,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
+      const s = data.session;
+      setSession(s);
+      if (s) cacheSet('auth.session', { user: s.user });
+      setLoading(false);
+    }).catch(() => {
+      const cached = cacheGet<{ user: User }>('auth.session');
+      if (cached) setSession({ user: cached.user } as Session);
       setLoading(false);
     });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
+      if (s) cacheSet('auth.session', { user: s.user });
       setLoading(false);
       if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && s) {
         supabase.rpc('claim_trip_memberships').then(() => {});
@@ -51,6 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = async () => {
     await supabase.auth.signOut();
     setSession(null);
+    try { localStorage.removeItem('sos.cache.auth.session'); } catch { /* */ }
   };
 
   const user = session?.user ?? null;

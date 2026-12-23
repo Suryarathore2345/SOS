@@ -62,6 +62,12 @@ export async function fetchMyTrips(): Promise<Trip[]> {
   return data ?? [];
 }
 
+export async function fetchProfile(userId: string): Promise<Profile | null> {
+  const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
 export async function fetchTrip(tripId: string): Promise<Trip | null> {
   const { data, error } = await supabase.from('trips').select('*').eq('id', tripId).maybeSingle();
   if (error) throw new Error(error.message);

@@ -10,6 +10,46 @@ import type { MemberBalance } from '../lib/ledger';
 
 const mark = `${import.meta.env.BASE_URL}logo-mark.png`;
 
+type Row = { id: string; at: string; date: string; text: string; sub: string; amt: string; cls: string };
+
+function buildRecentActivity(
+  d: { expenses: { id: string; is_deleted: boolean; created_at: string; expense_date: string; title: string; amount_paise: number; payers: { member_id: string; amount_paise: number }[]; splits: { member_id: string; amount_paise: number }[]; category_name: string | null }[]; contributions: { id: string; is_deleted: boolean; created_at: string; contribution_date: string; member_id: string; amount_paise: number }[]; payouts: { id: string; is_deleted: boolean; created_at: string; payout_date: string; member_id: string; amount_paise: number }[] },
+  myId: string, isHolder: boolean, holderName: string,
+  nameFn: (id: string) => string, money: (n: number) => string,
+): Row[] {
+  const rows: Row[] = [];
+
+  for (const e of d.expenses.filter(x => !x.is_deleted)) {
+    const mySplit = e.splits.find(s => s.member_id === myId);
+    const iPaid = e.payers.find(p => p.member_id === myId);
+    if (isHolder) {
+      rows.push({ id: e.id, at: e.created_at, date: e.expense_date, text: e.title, sub: e.category_name ?? '', amt: money(e.amount_paise), cls: '' });
+    } else if (mySplit || iPaid) {
+      const sub = iPaid ? `You paid ${money(iPaid.amount_paise)}` : (e.category_name ?? '');
+      const shareAmt = mySplit ? mySplit.amount_paise : 0;
+      rows.push({ id: e.id, at: e.created_at, date: e.expense_date, text: e.title, sub, amt: shareAmt ? `Your share ${money(shareAmt)}` : '', cls: '' });
+    }
+  }
+
+  for (const c of d.contributions.filter(x => !x.is_deleted)) {
+    if (c.member_id === myId) {
+      rows.push({ id: c.id, at: c.created_at, date: c.contribution_date, text: `You paid ${holderName}`, sub: '', amt: money(c.amount_paise), cls: '' });
+    } else if (isHolder) {
+      rows.push({ id: c.id, at: c.created_at, date: c.contribution_date, text: `${nameFn(c.member_id)} paid you`, sub: '', amt: `+${money(c.amount_paise)}`, cls: 'text-positive' });
+    }
+  }
+
+  for (const p of d.payouts.filter(x => !x.is_deleted)) {
+    if (p.member_id === myId) {
+      rows.push({ id: p.id, at: p.created_at, date: p.payout_date, text: `${holderName} paid you back`, sub: '', amt: `+${money(p.amount_paise)}`, cls: 'text-positive' });
+    } else if (isHolder) {
+      rows.push({ id: p.id, at: p.created_at, date: p.payout_date, text: `You paid ${nameFn(p.member_id)}`, sub: '', amt: `−${money(p.amount_paise)}`, cls: '' });
+    }
+  }
+
+  return rows.sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at)).slice(0, 8);
+}
+
 export function Home() {
   const { trip } = useCurrentTrip();
   const d = useLedgerData(trip?.id);
@@ -30,11 +70,9 @@ export function Home() {
   const S = d ? summarize(d.expenses, todayIST()) : null, L = d?.ledger;
   const name = (id: string) => d?.members.find((m) => m.id === id)?.full_name ?? '?';
   const budget = trip.budget_paise;
-  const recent = d ? [
-    ...d.expenses.filter((e) => !e.is_deleted).map((e) => ({ id: e.id, at: e.created_at, date: e.expense_date, text: e.title, sub: `Paid by ${name(e.payers[0]?.member_id ?? '')}`, amt: money(e.amount_paise), cls: '' })),
-    ...d.contributions.filter((c) => !c.is_deleted).map((c) => ({ id: c.id, at: c.created_at, date: c.contribution_date, text: `Money received from ${name(c.member_id)}`, sub: '', amt: `+${money(c.amount_paise)}`, cls: 'text-positive' })),
-    ...d.payouts.filter((p) => !p.is_deleted).map((p) => ({ id: p.id, at: p.created_at, date: p.payout_date, text: `Paid out to ${name(p.member_id)}`, sub: '', amt: `−${money(p.amount_paise)}`, cls: '' })),
-  ].sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at)).slice(0, 5) : [];
+  const isHolder = L?.holder_id === memberId;
+  const holderName = L ? name(L.holder_id ?? '') : '';
+  const recent = d && memberId ? buildRecentActivity(d, memberId, isHolder, holderName, name, money) : [];
   return (
     <section>
       <div className={card}>

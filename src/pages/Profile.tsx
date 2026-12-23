@@ -1,18 +1,24 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LogOut, Mail, User, ChevronLeft } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { fetchProfile, type Profile } from '../lib/repo';
 
 export function ProfilePage() {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
+  const [profile, setProfile] = useState<Profile | null>(null);
+
+  useEffect(() => {
+    if (user) fetchProfile(user.id).then(p => setProfile(p));
+  }, [user?.id]);
 
   if (!user) return null;
 
   const meta = user.user_metadata ?? {};
-  const name = meta.full_name ?? meta.name ?? '';
-  const avatar = meta.avatar_url ?? meta.picture ?? '';
+  const name = profile?.full_name || meta.full_name || meta.name || '';
+  const avatar = profile?.avatar_url || meta.avatar_url || meta.picture || '';
   const email = user.email ?? '';
   const provider = user.app_metadata?.provider ?? 'email';
   const createdAt = new Date(user.created_at).toLocaleDateString('en-IN', {
